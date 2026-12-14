@@ -1,0 +1,18 @@
+[14-Dec-26 03:10:31 - INFO] - ArtistMusic: 📁 Cache directories updated.
+[14-Dec-26 03:10:32 - INFO] - ArtistMusic: 🌐 Loaded languages: en, hi, ko, my, id, pt, ar, es, fr, ru, de, tr, bn, th, vi, ja, zh, ur, fa, ne
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: ==================================================
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: 📹 YouTube Handler Initialized
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: 🎵 API Priority: ENABLED
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: 🔗 API URL: https://api.artistbotsapi.bond
+[14-Dec-26 03:10:33 - WARNING] - ArtistMusic: ⚠️ No API Key configured!
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: 🍪 Cookies Fallback: ENABLED
+[14-Dec-26 03:10:33 - INFO] - ArtistMusic: ==================================================
+[14-Dec-26 03:10:37 - INFO] - ArtistMusic: 📁 Cache directories updated.
+[14-Dec-26 03:10:37 - INFO] - ArtistMusic: 🌐 Loaded languages: en, hi, ko, my, id, pt, ar, es, fr, ru, de, tr, bn, th, vi, ja, zh, ur, fa, ne
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: ==================================================
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: 📹 YouTube Handler Initialized
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: 🎵 API Priority: ENABLED
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: 🔗 API URL: https://api.artistbotsapi.bond
+[14-Dec-26 03:10:38 - WARNING] - ArtistMusic: ⚠️ No API Key configured!
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: 🍪 Cookies Fallback: ENABLED
+[14-Dec-26 03:10:38 - INFO] - ArtistMusic: ==================================================
