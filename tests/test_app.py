@@ -77,6 +77,12 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
             await player.stop(1)
 
 
+class StandbyTest(unittest.TestCase):
+    def test_reply(self):
+        self.assertIn("assistant account", tg_module.standby_reply(7, 7))
+        self.assertIn("ID: 8", tg_module.standby_reply(8, 7))
+
+
 class DBTest(unittest.TestCase):
     def test_secrets_are_encrypted(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -98,6 +104,7 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
             self.started += 1
 
         self.tg.start = start
+        self.tg._standby_start = lambda: None
         self.sent = []
 
         async def send(text):

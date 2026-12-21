@@ -2,8 +2,10 @@
 import asyncio
 import html
 import logging
+import os
 from pathlib import Path
 
+import aiohttp
 from pyrogram import Client, enums, errors, filters, raw, types
 from pyrogram.handlers import CallbackQueryHandler, MessageHandler
 from pytgcalls import PyTgCalls, exceptions
@@ -26,6 +28,16 @@ HELP = (
 
 class LoginError(Exception):
     pass
+
+
+def standby_reply(user_id: int, owner_id: int) -> str:
+    """What the bot says before the assistant account is connected."""
+    if user_id != owner_id:
+        return f"Bot abhi setup ho raha hai. Aapki Telegram ID: {user_id}"
+    domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
+    where = f"https://{domain}" if domain else "website"
+    return (f"Bot online hai.\n\nGaane chalane ke liye ek kaam baaki hai: {where} kholo, login karo "
+            "aur assistant account jodo (API ID, API Hash, phone, OTP).")
 
 
 class CallBackend:
@@ -70,6 +82,7 @@ class Telegram:
         self.error = ""  # why the services are not running
         self.pending: dict | None = None  # website login in progress
         self.lock = asyncio.Lock()
+        self.standby: asyncio.Task | None = None
 
     @property
     def running(self) -> bool:
@@ -79,12 +92,50 @@ class Telegram:
     def configured(self) -> bool:
         return bool(self.db.get_secret("session"))
 
+    # ---- standby: answer /start over the Bot API, which needs no API ID or Hash ----
+    def _standby_start(self) -> None:
+        if not self.standby or self.standby.done():
+            self.standby = asyncio.create_task(self._standby())
+
+    async def _standby_stop(self) -> None:
+        task, self.standby = self.standby, None
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _standby(self) -> None:
+        base = f"https://api.telegram.org/bot{self.bot_token}/"
+        offset = 0
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as http:
+            while True:
+                try:
+                    async with http.get(base + "getUpdates", params={"offset": offset, "timeout": 25}) as response:
+                        data = await response.json()
+                    if not data.get("ok"):
+                        log.warning("standby: %s", data.get("description"))
+                        await asyncio.sleep(10)
+                        continue
+                    for update in data["result"]:
+                        offset = update["update_id"] + 1
+                        message = update.get("message") or {}
+                        if (message.get("chat", {}).get("type") == "private"
+                                and message.get("text", "").startswith(("/start", "/help"))):
+                            reply = {"chat_id": message["chat"]["id"],
+                                     "text": standby_reply(message["from"]["id"], self.owner_id)}
+                            async with http.post(base + "sendMessage", json=reply):
+                                pass
+                except Exception as error:  # the message would contain the token
+                    log.warning("standby: %s", type(error).__name__)
+                    await asyncio.sleep(5)
+
     # ---- lifecycle ----
     async def start(self) -> None:
         session, api_hash, api_id = self.db.get_secret("session"), self.db.get_secret("api_hash"), self.db.get("api_id")
         if not (session and api_hash and api_id):
+            self._standby_start()
             return
         async with self.lock:
+            await self._standby_stop()
             await self._shutdown()
             self.error = ""
             try:
@@ -113,6 +164,7 @@ class Telegram:
                 log.exception("start failed")
                 await self._shutdown()
                 self.error = f"Start nahi hua: {type(error).__name__}: {error}"[:300]
+                self._standby_start()
 
     async def _shutdown(self) -> None:
         player, self.player = self.player, None
@@ -131,6 +183,7 @@ class Telegram:
         self.bot = self.user = None
 
     async def stop(self) -> None:
+        await self._standby_stop()
         async with self.lock:
             await self._shutdown()
         await self._drop_pending()
@@ -144,6 +197,7 @@ class Telegram:
                     log.exception("telegram logout failed")
             await self._shutdown()
             self.db.delete("session", "api_hash", "api_id")
+            self._standby_start()
 
     # ---- website login: phone -> OTP -> optional 2FA ----
     async def _drop_pending(self) -> None:
