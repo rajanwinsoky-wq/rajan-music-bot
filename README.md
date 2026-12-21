@@ -1,68 +1,31 @@
-<div align="center">
+# YouTube VC Music Bot
 
-<img src="https://files.catbox.moe/jns4ns.svg" width="100%" height="500">
+Telegram voice chat music bot with a web panel. YouTube (via yt-dlp) is the only source. No API keys besides your own Telegram ones.
 
-<br>
+## Variables
 
-<div align="center">
+| Name | Value |
+|---|---|
+| `BOT_TOKEN` | from @BotFather |
+| `OWNER_ID` | your numeric Telegram user id |
 
-# 🎵 Multi-Language Telegram Music & Tournament Bot
+Attach a **volume** to the service (mount path `/data`). Without it the SQLite database, including your Telegram login, is lost on every deploy.
 
-A feature-rich, high-performance, and lag-free Telegram Music Bot designed for seamless voice chat streaming, playlist management, and group tournaments.
+## Setup
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)
-![Pyrogram](https://img.shields.io/badge/Pyrogram-v2.0-orange?style=for-the-badge)
-![PyTgCalls](https://img.shields.io/badge/PyTgCalls-v0.9.0-red?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
+1. Send `/start` to your bot on Telegram (so it can message you).
+2. Open the website, press "Send code", enter the code the bot sent you.
+3. Enter API ID and API Hash (from https://my.telegram.org), the assistant account's phone number, the OTP and the 2FA password if it has one.
+4. Add the bot to your group as admin (with "invite users"), start a voice chat and send `/play song name`.
 
-</div>
+Commands: `/play /pause /resume /skip /stop /queue`
 
----
+The session, API hash and cookies are encrypted with a key derived from `BOT_TOKEN`. If you change the token, log in again.
 
-## ✨ Features
+YouTube sometimes blocks cloud server IPs ("confirm you're not a bot"). If that happens, paste a `cookies.txt` of a spare YouTube account in the website.
 
-- **Crystal Clear Audio**: High-fidelity Opus audio streaming with 24/7 uptime.
-- **Smart Queue Management**: Smooth queue control supporting 30+ tracks seamlessly.
-- **Multi-Assistant Architecture**: Automatically invites assistant accounts to handle voice calls.
-- **Interactive Tournaments**: In-chat Solo and Team Battle gaming arenas with live leaderboards.
-- **Multi-Language Support**: Fully localized with dynamic switching across 20 major languages.
+## Run locally
 
----
-
-## 🌐 Supported Languages (22 Locales)
-
-This bot comes pre-configured with **22 language localizations** stored in the `locales/` directory:
-
-| Language | Code | Language | Code |
-| :--- | :---: | :--- | :---: |
-| 🇬🇧 **English** | `en` | 🇮🇳 **Hindi** | `hi` |
-| 🇵🇰 **Urdu** | `ur` | 🇪🇸 **Spanish** | `es` |
-| 🇮🇳 **Telugu** | `te` | 🇸🇦 **Arabic** | `ar` |
-| 🇷🇺 **Russian** | `ru` | 🇫🇷 **French** | `fr` |
-| 🇩🇪 **German** | `de` | 🇧🇷 **Portuguese** | `pt` |
-| 🇧🇩 **Bengali** | `bn` | 🇹🇷 **Turkish** | `tr` |
-| 🇮🇩 **Indonesian** | `id` | 🇯🇵 **Japanese** | `ja` |
-| 🇰🇷 **Korean** | `ko` | 🇨🇳 **Chinese** | `zh` |
-| 🇻🇳 **Vietnamese** | `vi` | 🇹🇭 **Thai** | `th` |
-| 🇮🇷 **Persian** | `fa` | 🇲🇲 **Myanmar** | `my` |
-| 🇳🇵 **Nepali** | `ne` | 🇮🇳 **Bhojpuri** | `bho` |
-
----
-
-## 〔 ✦ 〕 Credits
-
-<div align="center">
-
-Made with ❤️ by **Artist** · Powered by **ArtistBots**
-
-`Pyrogram` · `PyTgCalls` · `MongoDB` · `Telegram Bot API`
-
-📢 Channel: [Artistbots](https://t.me/artistbots) · 💬 Support: [snehbots](https://t.me/snehbots)
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-                © 2026 ArtistMusic · MIT License
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-```
-
-</div>
+    pip install -r requirements.txt   # also needs ffmpeg and deno
+    BOT_TOKEN=... OWNER_ID=... python -m musicbot
+    python -m unittest discover tests
