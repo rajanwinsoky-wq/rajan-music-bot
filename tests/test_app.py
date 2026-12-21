@@ -6,8 +6,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from aiohttp import FormData
 from aiohttp.test_utils import TestClient, TestServer
-from pyrogram import errors, types
+from pyrogram import enums, errors, types
 
 from musicbot import telegram as tg_module
 from musicbot.db import DB
@@ -31,6 +32,9 @@ class FakeBackend:
 
     async def leave(self, chat_id):
         self.calls.append(("leave",))
+
+    async def volume(self, chat_id, volume):
+        self.calls.append(("volume", volume))
 
 
 class FakeClient:
@@ -103,7 +107,7 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         async def send(text):
             self.sent.append(text)
 
-        self.panel = Panel(self.tg, "token", 7, send)
+        self.panel = Panel(self.tg, "token", 7, send, media=Path(self.folder.name) / "media")
         self.client = TestClient(TestServer(self.panel.app()))
         await self.client.start_server()
 
@@ -145,8 +149,143 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
 
         _, body = await self.post("/play", chat="-100", query="x")
         self.assertIn("ready nahi", body)
+        for path in ("/live", "/logs"):
+            self.assertEqual((await self.client.get(path)).status, 200)
+        _, body = await self.post("/settings", default_chat="-100", members="1")
+        self.assertTrue(self.tg.members_allowed)
+        _, body = await self.post("/service", action="stop")
+        self.assertTrue(self.tg.stopped)
+        for data, expected in ((b"not an image", "nahi chalegi"), (b"\x89PNG\r\n" + b"0" * 400_000, "Upload ho gaya")):
+            form = FormData({"csrf": self.csrf})
+            form.add_field("hero", data, filename="a.png")
+            self.assertIn(expected, await (await self.client.post("/media", data=form)).text())
+        self.assertEqual((await self.client.get("/media/hero")).content_type, "image/png")
         _, body = await self.post("/telegram/logout")
         self.assertIsNone(self.db.get_secret("session"))
+
+    async def test_strangers_get_nothing(self):
+        self.assertEqual((await self.client.get("/live")).status, 401)
+        self.assertEqual((await self.client.get("/logs")).status, 401)
+        self.assertEqual((await self.client.post("/media", data=b"x" * 300_000)).status, 413)
+        self.assertEqual((await self.client.get("/static/bg.mp4")).status, 200)
+
+
+class FakeMessage:
+    def __init__(self, text, user_id=7, private=False):
+        self.text = text
+        self.command = [part.lstrip("/") if i == 0 else part for i, part in enumerate(text.split())]
+        self.from_user = SimpleNamespace(id=user_id, first_name="Rajan")
+        self.sender_chat = None
+        kind = enums.ChatType.PRIVATE if private else enums.ChatType.SUPERGROUP
+        self.chat = SimpleNamespace(id=user_id if private else -100, type=kind, title="Group")
+        self.replies = []
+
+    async def reply_text(self, text, **kwargs):
+        self.replies.append(text)
+        replies = self.replies
+
+        class Status:
+            async def edit_text(self, text, **kwargs):
+                replies.append(text)
+
+            async def delete(self):
+                pass
+
+        return Status()
+
+
+class FakeYouTube:
+    async def fetch(self, query):
+        return Track(query[:11], query, 200, f"{query}.m4a", channel="Ch", views=1234)
+
+    def trim_cache(self, keep):
+        pass
+
+
+class BotCommandTest(unittest.IsolatedAsyncioTestCase):
+    """The /play workflow and every command, from a Telegram message to the voice chat backend."""
+
+    async def asyncSetUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        db = DB(Path(self.folder.name) / "m.db", "token")
+        self.tg = tg_module.Telegram(db, FakeYouTube(), "token", 7, Path(self.folder.name))
+        self.backend = FakeBackend()
+        self.tg.player = Player(self.backend)
+        self.tg.player.on_play = self.tg._count_play
+        self.tg.groups = {-100: "Group"}
+        self.photos = []
+
+        async def send_photo(chat_id, url, caption, **kwargs):
+            self.photos.append((chat_id, caption))
+
+        async def invoke(query):
+            pass
+
+        self.tg.bot = SimpleNamespace(send_photo=send_photo, invoke=invoke)
+
+    async def asyncTearDown(self):
+        self.folder.cleanup()
+
+    async def say(self, text, **kwargs):
+        message = FakeMessage(text, **kwargs)
+        handler = self.tg.on_play if text.startswith("/play") else self.tg.on_command
+        await handler(None, message)
+        return message.replies[-1] if message.replies else ""
+
+    async def test_play_workflow_and_commands(self):
+        await self.say("/play Teri Meri Kahaani")
+        self.assertEqual(self.backend.calls[-1], ("play", "Teri Meri Kahaani.m4a"))
+        self.assertIn("Ab baj raha hai", self.photos[-1][1])
+        self.assertIn("1,234 views", self.photos[-1][1])
+        await self.say("/play second")
+        self.assertIn("Queue mein #1", self.photos[-1][1])
+        self.assertIn("second", await self.say("/queue"))
+        self.assertIn("Pause", await self.say("/pause"))
+        self.assertIn("Resume", await self.say("/resume"))
+        self.assertIn("Volume 60", await self.say("/volume 60"))
+        self.assertEqual(self.backend.calls[-1], ("volume", 60))
+        self.assertIn("200 ke beech", await self.say("/volume 500"))
+        self.assertIn("repeat", await self.say("/loop one"))
+        await self.tg.player.next(-100, ended=True)  # loop one: the same song again
+        self.assertEqual(self.tg.player.queues[-100][0].title, "Teri Meri Kahaani")
+        self.assertIn(("volume", 60), self.backend.calls[-2:])  # volume survives the next song
+        self.assertIn("mix", await self.say("/shuffle"))
+        await self.say("/loop all")
+        await self.say("/skip")
+        self.assertEqual([t.title for t in self.tg.player.queues[-100]], ["second", "Teri Meri Kahaani"])
+        self.assertIn("Pong", await self.say("/ping", private=True))
+        self.assertIn("Songs played: 3", await self.say("/stats"))
+        self.assertIn("Band", await self.say("/stop"))
+        self.assertEqual(self.backend.calls[-1], ("leave",))
+
+    async def test_only_the_owner_unless_opened(self):
+        self.assertIn("personal bot", await self.say("/play song", user_id=99))
+        self.assertEqual(self.backend.calls, [])
+        self.tg.db.set("members", "1")
+        await self.say("/play song", user_id=99)
+        self.assertEqual(self.backend.calls[-1][0], "play")
+        self.assertIn("personal bot", await self.say("/stop", user_id=99, private=True))
+
+    async def test_private_chat_plays_in_the_selected_group(self):
+        self.assertIn("group chuno", await self.say("/play song", private=True))
+        self.tg.db.set("default_chat", "-100")
+        await self.say("/play song", private=True)
+        self.assertIn(-100, self.tg.player.queues)
+
+    async def test_dropped_call_is_rejoined(self):
+        await self.say("/play song")
+
+        class Calls:
+            @property
+            async def calls(self):
+                return {}
+
+        async def invoke(query):
+            pass
+
+        self.tg.calls, self.tg.user = Calls(), SimpleNamespace(invoke=invoke)
+        await self.tg.check()
+        self.assertEqual([c[0] for c in self.backend.calls], ["play", "play"])
 
 
 if __name__ == "__main__":

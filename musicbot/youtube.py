@@ -28,6 +28,16 @@ class Track:
     path: str = ""
     requester: str = ""
     requester_id: int = 0
+    channel: str = ""
+    views: int = 0
+
+    @property
+    def thumbnail(self) -> str:
+        return f"https://i.ytimg.com/vi/{self.id}/hqdefault.jpg"
+
+    @property
+    def url(self) -> str:
+        return f"https://youtu.be/{self.id}"
 
     @property
     def duration(self) -> str:
@@ -74,7 +84,9 @@ class YouTube:
         for item in entries:
             seconds = int(item.get("duration") or 0)
             if 0 < seconds <= MAX_SECONDS:
-                return Track(item["id"], item.get("title") or item["id"], seconds)
+                return Track(item["id"], item.get("title") or item["id"], seconds,
+                             channel=item.get("channel") or item.get("uploader") or "",
+                             views=int(item.get("view_count") or 0))
         raise YouTubeError("Gaana nahi mila (live streams aur 1 ghante se lambe videos nahi chalte).")
 
     def _download(self, track: Track) -> Track:
