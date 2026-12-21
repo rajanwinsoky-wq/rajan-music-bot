@@ -18,8 +18,6 @@ import asyncio
 import importlib
 import os
 import sys
-import threading
-from http.server import HTTPServer, BaseHTTPRequestHandler
 
 from pyrogram import idle
 from pyrogram.types import BotCommand
@@ -40,6 +38,7 @@ from ArtistMusic import (tasks, tune, app, config, db,
                    logger, stop, userbot, yt)
 from ArtistMusic.plugins import all_modules
 from ArtistMusic.Artistbots import all_modules as artistbots_modules
+import panel
 
 
 # Bot menu commands (shown in Telegram's command menu)
@@ -70,30 +69,6 @@ BOT_COMMANDS = [
 ]
 
 
-# HTTP Server for Render health checks
-class HealthCheckHandler(BaseHTTPRequestHandler):
-    """Simple HTTP handler for Render health checks"""
-    
-    def do_GET(self):
-        """Handle GET requests"""
-        self.send_response(200)
-        self.send_header('Content-type', 'text/plain')
-        self.end_headers()
-        self.wfile.write(b'Bot is running')
-    
-    def log_message(self, format, *args):
-        """Suppress log messages to keep console clean"""
-        pass
-
-
-def run_http_server():
-    """Run a simple HTTP server for Render health checks"""
-    port = int(os.environ.get("PORT", 8000))
-    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
-    logger.info(f"🌐 HTTP health check server started on port {port}")
-    server.serve_forever()
-
-
 async def main():
     try:
         # Step 1: Validate required environment variables
@@ -103,13 +78,12 @@ async def main():
             logger.error(str(e))
             return
 
-        # Step 2: Start HTTP server in a separate thread (for Render)
-        http_thread = threading.Thread(target=run_http_server, daemon=True)
-        http_thread.start()
-        logger.info("🌐 HTTP server thread started for Render health checks")
-
-        # Step 3: Connect to MongoDB database
+        # Step 2: Connect to MongoDB database
         await db.connect()
+
+        # Step 3: Start the owner panel (its "/" also serves as the health check)
+        await panel.start(db.db, config.OWNER_ID, int(os.environ.get("PORT", 8000)),
+                          bot=app, store=db)
 
         # Step 4: Start the main bot client
         await app.boot()
